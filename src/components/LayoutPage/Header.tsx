@@ -1,72 +1,72 @@
-import React from 'react'
-
-import { useRouter } from "next/router";
-import Link from 'next/link'
-import { Navbar, Container, Nav, Dropdown } from 'react-bootstrap'
-import { useSelector, useDispatch } from 'react-redux';
+import React from 'react';
+import { useRouter } from 'next/router';
+import { useSelector } from 'react-redux';
+import { LogOut, Menu, UserCheck } from 'lucide-react';
 import { RootState } from '@/redux/store';
 import { useAuth } from '@/context/AuthContext';
-interface Route {
-    path: string;
-    name: string;
-    icon: string;
-    permission: number[];
+import { AdminRouteItem } from './Sidebar';
+
+interface HeaderProps {
+  routes: AdminRouteItem[];
+  onOpenMobile?: () => void;
 }
 
-interface LayoutProps {
-    routes: Route[];
-}
+const Header: React.FC<HeaderProps> = ({ routes, onOpenMobile }) => {
+  const router = useRouter();
+  const user = useSelector((state: RootState) => state.user.user);
+  const { logout } = useAuth();
 
-const Header: React.FC<LayoutProps> = ({routes}) => {
-    const router = useRouter();
-    const user = useSelector((state: RootState) => state.user.user);
-
-    const { login, logout } = useAuth();
-
-
-
-    const brandText = () => {
-        let text = 'Dashboard'
-        routes.map((route:Route) => {
-            if (router.route.indexOf(route.path) > -1) {
-                text = route.name
-            }
-        })
-        return text
+  let pageTitle = 'AFE Plus V3 Admin Dashboard';
+  (routes || []).forEach((route) => {
+    if (router.pathname.indexOf(route.path) > -1) {
+      pageTitle = route.name;
     }
+  });
 
-    return (
-        <Navbar className="navbar-top navbar-dark nav-custom" expand="md">
-            <Container fluid>
-                <p className="m-0 text-white">
-                    {brandText()}
-                </p>
+  return (
+    <header className="h-14 bg-white border-b border-slate-200 px-4 sm:px-5 flex items-center justify-between sticky top-0 z-30 shrink-0">
+      <div className="flex items-center gap-3 min-w-0">
+        {onOpenMobile && (
+          <button
+            type="button"
+            onClick={onOpenMobile}
+            className="lg:hidden p-2 rounded-md border border-slate-200 text-slate-600 hover:bg-slate-50"
+            aria-label="เปิดเมนู"
+          >
+            <Menu className="w-5 h-5" />
+          </button>
+        )}
+        <div className="min-w-0">
+          <h1 className="text-base sm:text-lg font-bold text-slate-800 truncate m-0">
+            {pageTitle}
+          </h1>
+          <p className="text-xs text-slate-500 hidden sm:block m-0">
+            ระบบติดตามผู้มีภาวะพึ่งพิง ตรวจจับการหกล้ม และแจ้งเตือนฉุกเฉิน
+          </p>
+        </div>
+      </div>
 
-                <Nav className="d-none d-md-flex" navbar>
-                    <Dropdown align="end" className="d-inline mx-2">
-                        <Dropdown.Toggle id="dropdown-autoclose-true">
-                            <i className="fas fa-user-circle"></i> {user.userName ? user.userName : 'User Name'}
-                        </Dropdown.Toggle>
+      <div className="flex items-center gap-3 shrink-0">
+        <div className="flex items-center gap-2 px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-md">
+          <UserCheck className="w-4 h-4 text-[#0f766e]" />
+          <div className="text-xs sm:text-sm leading-tight">
+            <span className="font-semibold text-slate-800">
+              {user.userName ? user.userName : 'admin'}
+            </span>
+            <span className="hidden md:inline text-slate-500"> (ผู้ดูแลระบบ)</span>
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={() => logout()}
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs sm:text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50 hover:text-red-700 hover:border-red-300 transition-colors cursor-pointer"
+        >
+          <LogOut className="w-4 h-4" />
+          <span>ออกจากระบบ</span>
+        </button>
+      </div>
+    </header>
+  );
+};
 
-                        <Dropdown.Menu>
-                            <Dropdown.Header>
-                                <h6 className="text-overflow m-0">ยินดีต้อนรับ!</h6>
-                            </Dropdown.Header>
-                            {/* <Link href="/admin/profile">
-                                <Dropdown.Item href="/admin/profile">
-                                    <span>My Profile</span>
-                                </Dropdown.Item>
-                            </Link> */}
-                            <Dropdown.Divider />
-                            <Dropdown.Item href="#" onClick={(e) => logout()}>
-                                <span className="text-danger">ออกจากระบบ</span>
-                            </Dropdown.Item>
-                        </Dropdown.Menu>
-                    </Dropdown>
-                </Nav>
-            </Container>
-        </Navbar>
-    )
-}
-
-export default Header
+export default Header;

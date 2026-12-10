@@ -158,3 +158,36 @@ input[type='range']:active::-webkit-slider-thumb {
 .btn.btn-3:focus {
   border-color: #626668;
 }
+
+/* AFE Plus V3 Admin Dashboard (Sarabun & Leaflet) */
+.afe-admin-shell {
+  font-family: 'Sarabun', 'TH Sarabun New', 'Sukhumvit', sans-serif;
+  color: #1e293b;
+  background-color: #f8fafc;
+}
+
+.afe-admin-shell .leaflet-container {
+  font-family: 'Sarabun', 'TH Sarabun New', sans-serif;
+  z-index: 0;
+}
+
+.afe-admin-shell .leaflet-popup-content-wrapper {
+  border-radius: 8px;
+  border: 1px solid #cbd5e1;
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.12);
+}
+
+.afe-admin-shell .leaflet-popup-content {
+  margin: 12px 14px;
+  line-height: 1.5;
+}
+
+.afe-pin-wrapper {
+  background: transparent;
+  border: none;
+}
+
+.leaflet-interactive:focus,
+path.leaflet-interactive:focus {
+  outline: none;
+}
