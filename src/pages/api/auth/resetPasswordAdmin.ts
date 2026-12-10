@@ -1,3 +1,4 @@
+import '@/lib/nodeBufferCompat';
 import type { NextApiRequest, NextApiResponse } from 'next';
 import jwt from 'jsonwebtoken';
 import prisma from '@/lib/prisma'

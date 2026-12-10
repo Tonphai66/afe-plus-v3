@@ -1,3 +1,4 @@
+import '@/lib/nodeBufferCompat';
 import type { NextApiRequest, NextApiResponse, NextApiHandler } from 'next';
 import jwt from 'jsonwebtoken';
 import moment from 'moment';
