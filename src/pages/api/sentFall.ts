@@ -132,6 +132,34 @@ export default withAesDecrypt(withRls(
                 }
             });
 
+            // ซิงก์พิกัดล่าสุดลงตาราง location เพื่อให้ Mapbox /location ตรงกับตำแหน่งที่ล้มล่าสุดใน LINE
+            const fallLatNum = Number(body.latitude);
+            const fallLngNum = Number(body.longitude);
+            if (Number.isFinite(fallLatNum) && Number.isFinite(fallLngNum) && !(fallLatNum === 0 && fallLngNum === 0)) {
+                try {
+                    const latestLoc = await prisma.location.findFirst({
+                        where: {
+                            users_id: user.users_id,
+                            takecare_id: takecareperson.takecare_id,
+                        },
+                        orderBy: { location_id: 'desc' },
+                    });
+                    if (latestLoc) {
+                        await prisma.location.update({
+                            where: { location_id: latestLoc.location_id },
+                            data: {
+                                locat_timestamp: new Date(),
+                                locat_latitude: String(body.latitude),
+                                locat_longitude: String(body.longitude),
+                                locat_noti_time: new Date(),
+                            },
+                        });
+                    }
+                } catch (locSyncErr) {
+                    console.error('API /sentFall location sync warning:', locSyncErr);
+                }
+            }
+
             return res.status(200).json({ message: 'success', data: 'บันทึกข้อมูลเรียบร้อย' });
 
         } catch (error) {

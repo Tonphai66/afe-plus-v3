@@ -51,13 +51,13 @@ export default withAesDecrypt(withRls(
         calculatedStatus = 2;
       }
 
-      // หาแถวล่าสุดของคู่ users_id + takecare_id
+      // หาแถวล่าสุดของคู่ users_id + takecare_id (เรียงตาม location_id ให้ตรงกับ getLocation.ts)
       const latest = await prisma.location.findFirst({
         where: {
           users_id: Number(uId),
           takecare_id: Number(takecare_id),
         },
-        orderBy: { locat_timestamp: 'desc' },
+        orderBy: { location_id: 'desc' },
       });
 
       // ข้อมูลที่จะบันทึก

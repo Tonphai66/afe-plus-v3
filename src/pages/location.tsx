@@ -307,7 +307,15 @@ const Location = () => {
         return R * c;
     };
 
-    // 4. API Polling (Patient Location) - Dynamic Interval — legacy, still runs in the background
+    // 4. API Polling (Patient Location) - Dynamic Interval (ไม่ใส่ patientPos ใน deps เพื่อกัน polling รัว)
+    const pollIntervalMs = React.useMemo(() => {
+        if (safezonePos.lat !== 0 && patientPos.lat !== 0) {
+            const dist = getDistance(safezonePos, patientPos);
+            if (dist <= range1) return 30000;
+        }
+        return 3000;
+    }, [safezonePos.lat, safezonePos.lng, patientPos.lat, patientPos.lng, range1]);
+
     useEffect(() => {
         if (!dataUser?.takecareData?.userData?.origin?.lat && !dataUser.isLogin) return;
 
@@ -318,51 +326,24 @@ const Location = () => {
 
                 if (resLocation.data?.data) {
                     const data = resLocation.data.data;
-                    setPatientPos({
-                        lat: Number(data.locat_latitude),
-                        lng: Number(data.locat_longitude),
-                    });
+                    const nextLat = Number(data.locat_latitude);
+                    const nextLng = Number(data.locat_longitude);
+                    if (Number.isFinite(nextLat) && Number.isFinite(nextLng)) {
+                        setPatientPos(prev =>
+                            prev.lat === nextLat && prev.lng === nextLng ? prev : { lat: nextLat, lng: nextLng }
+                        );
+                    }
                 }
             } catch (err) {
                 console.log("realtime location error", err);
             }
         };
 
-        // Helpers for Distance (Local Scope)
-        const toRad = (d: number) => (d * Math.PI) / 180;
-        const getDistance = (p1: { lat: number, lng: number }, p2: { lat: number, lng: number }) => {
-            const R = 6371e3; // Earth radius in meters
-            const φ1 = toRad(p1.lat);
-            const φ2 = toRad(p2.lat);
-            const Δφ = toRad(p2.lat - p1.lat);
-            const Δλ = toRad(p2.lng - p1.lng);
-            const a = Math.sin(Δφ / 2) * Math.sin(Δφ / 2) +
-                Math.cos(φ1) * Math.cos(φ2) *
-                Math.sin(Δλ / 2) * Math.sin(Δλ / 2);
-            const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-            return R * c;
-        };
-
-        // Initial fetch
         if (dataUser.userData) fetchLocation();
 
-        // Determine Interval
-        let intervalDuration = 3000; // Default: Fast (3s) for Safety/Outside
-
-        // Only switch to Slow (30s) if confirmed INSIDE safezone
-        if (safezonePos.lat !== 0 && patientPos.lat !== 0) {
-            const dist = getDistance(safezonePos, patientPos);
-            if (dist <= range1) {
-                intervalDuration = 30000; // Inside Safezone: Slow (30s)
-            } else {
-                intervalDuration = 3000; // Outside Safezone: Fast (3s)
-                // console.log("Outside Safezone (" + Math.round(dist) + "m). Polling every 3s.");
-            }
-        }
-
-        const interval = setInterval(fetchLocation, intervalDuration);
+        const interval = setInterval(fetchLocation, pollIntervalMs);
         return () => clearInterval(interval);
-    }, [dataUser, safezonePos, patientPos, range1]);
+    }, [dataUser?.userData?.users_id, dataUser?.takecareData?.takecare_id, dataUser?.isLogin, pollIntervalMs]);
 
     // 5. Auth & Initial Data Load — legacy, still runs in the background
     useEffect(() => {
