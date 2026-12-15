@@ -1,393 +1,413 @@
-import React, { useCallback, useEffect, useState } from 'react'
+import React, { useCallback, useEffect, useState } from 'react';
+import Head from 'next/head';
 import {
-    Chart as ChartJS,
-    CategoryScale,
-    LinearScale,
-    BarElement,
-    Title,
-    Tooltip,
-    Legend,
+  Chart as ChartJS,
+  CategoryScale,
+  LinearScale,
+  BarElement,
+  Title,
+  Tooltip,
+  Legend,
 } from 'chart.js';
-import { useDispatch } from 'react-redux'
-
 import { Bar } from 'react-chartjs-2';
-
-import LayoutPage from '@/components/LayoutPage'
-
-import { Card, Container, Row, Form, Button, Table, Modal } from 'react-bootstrap'
-import { getHelp } from '@/lib/service/additionalHelp'
-import { openModalAlert } from '@/redux/features/modal'
-import _ from 'lodash'
-import moment from 'moment'
+import {
+  AlertTriangle,
+  CheckCircle2,
+  ExternalLink,
+  Phone,
+  RefreshCw,
+  Search,
+  UserCheck,
+} from 'lucide-react';
+import LayoutPage from '@/components/LayoutPage';
+import { getHelp } from '@/lib/service/additionalHelp';
+import { manageDashboardCase } from '@/lib/service/dashboard';
+import {
+  DashboardCaseItem,
+  DashboardMonthlyStat,
+  HelpCaseStatus,
+  HelpCaseType,
+} from '@/types/adminDashboard';
 
 ChartJS.register(
-    CategoryScale,
-    LinearScale,
-    BarElement,
-    Title,
-    Tooltip,
-    Legend
-  );
-interface IHelpData {
-    labels: string[];
-    datasets: {
-        label: string;
-        data: number[];
-        backgroundColor: string;
-    }[];
-}
+  CategoryScale,
+  LinearScale,
+  BarElement,
+  Title,
+  Tooltip,
+  Legend
+);
+
+const CASE_TYPE_LABELS: Record<HelpCaseType, string> = {
+  out_of_zone: 'ออกนอกเขต',
+  fall: 'หกล้ม',
+  abnormal_vitals: 'ชีพจร/อุณหภูมิผิดปกติ',
+  sos: 'ขอความช่วยเหลือ (SOS)',
+};
+
+const CASE_STATUS_LABELS: Record<HelpCaseStatus, string> = {
+  pending: 'รอรับเรื่อง',
+  in_progress: 'กำลังดำเนินการ',
+  closed: 'ปิดเคสแล้ว',
+};
+
 const AdditionalHelp = () => {
-    const dispatch = useDispatch()
-    const [validated, setValidated] = useState(false)
-    const [show, setShow] = useState({ isShow: false, title: '', body: '' })
-    const [showQuestionnaire, setShowQuestionnaire] = useState({ isShow: false, title: '', body: '' })
-    const [helpData, setHelpData] = useState<IHelpData | null>(null)
+  const [cases, setCases] = useState<DashboardCaseItem[]>([]);
+  const [monthlyStats, setMonthlyStats] = useState<DashboardMonthlyStat[]>([]);
+  const [startDate, setStartDate] = useState('');
+  const [endDate, setEndDate] = useState('');
+  const [statusFilter, setStatusFilter] = useState<string>('all');
+  const [loading, setLoading] = useState(true);
+  const [busyCaseId, setBusyCaseId] = useState<string | null>(null);
+  const [feedback, setFeedback] = useState<{
+    type: 'success' | 'error';
+    text: string;
+  } | null>(null);
 
-    useEffect(() => {
-        getHelpData()
-    }, [])
-
-    const getHelpData = useCallback(async () => {
-        try {
-            const response = await getHelp()
-            if (response.data) {
-                const exten_date = _.groupBy(response.data, (item) => {
-                   return moment(item.exten_date).format('M')
-                })
-                const exted_closed = _.groupBy(response.data, (item) => {
-                    return moment(item.exted_closed_date).format('M') 
-                })
-                const labels = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12'];
-                const data = {
-                    labels,
-                    datasets: [
-                      {
-                        label: 'ขอความช่วยเหลือ',
-                        data: labels.map((res) => {
-                            return exten_date[res] ? exten_date[res].length : 0
-                        }),
-                        backgroundColor: 'rgba(255, 99, 132, 0.5)',
-                      },
-                      {
-                        label: 'ช่วยเหลือสำเร็จ',
-                        data: labels.map((res) => {
-                            return exted_closed[res] ? exted_closed[res].length : 0
-                        }),
-                        backgroundColor: 'rgba(53, 162, 235, 0.5)',
-                      },
-                    ],
-                  };
-                  setHelpData(data)
-            }
-        } catch (error) {
-
-            // dispatch(openModalAlert({ show: true, message: error }))
-        }
-    },[]) 
-
-    const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
-        event.preventDefault()
+  const loadCases = useCallback(async () => {
+    try {
+      setLoading(true);
+      const response = await getHelp({
+        startDate: startDate || undefined,
+        endDate: endDate || undefined,
+        status: statusFilter,
+      });
+      setCases(response.data ?? []);
+      setMonthlyStats(response.monthlyStats ?? []);
+    } catch (error) {
+      console.error('Failed to load help cases:', error);
+      setFeedback({
+        type: 'error',
+        text: 'ไม่สามารถโหลดข้อมูลการขอความช่วยเหลือได้',
+      });
+    } finally {
+      setLoading(false);
     }
+  }, [startDate, endDate, statusFilter]);
 
-    const handleClose = () => {
-        setShow({ isShow: false, title: '', body: '' })
-        setShowQuestionnaire({ isShow: false, title: '', body: '' })
+  useEffect(() => {
+    loadCases();
+  }, [loadCases]);
+
+  const handleAction = async (
+    item: DashboardCaseItem,
+    action: 'receive' | 'close'
+  ) => {
+    if (!item.canManage || item.sourceNumericId === null) return;
+    try {
+      setBusyCaseId(item.id);
+      setFeedback(null);
+      await manageDashboardCase({
+        sourceType: item.sourceType,
+        id: item.sourceNumericId,
+        action,
+      });
+      setFeedback({
+        type: 'success',
+        text:
+          action === 'receive'
+            ? `รับเรื่องเคส ${item.caseCode} เรียบร้อยแล้ว`
+            : `ปิดเคส ${item.caseCode} เรียบร้อยแล้ว`,
+      });
+      await loadCases();
+    } catch (error) {
+      console.error('Failed to update case status:', error);
+      setFeedback({
+        type: 'error',
+        text: 'ไม่สามารถอัปเดตสถานะเคสได้ กรุณาลองใหม่อีกครั้ง',
+      });
+    } finally {
+      setBusyCaseId(null);
     }
+  };
 
-    const options = {
-        responsive: true,
-        plugins: {
-            legend: {
-                position: 'top' as const,
-            },
-            title: {
-                display: true,
-                text: 'สรุปข้อมูลช่วยเหลือ',
-            },
-        },
-    }
-   
-    return (
-        <LayoutPage>
-            <Container fluid>
-                <Row className="py-3">
-                    <Card className="card-stats card-dashboard shadow mb-4 mb-xl-0 p-0">
-                        <Card.Header>
-                            <Card.Title>ค้นหา</Card.Title>
-                        </Card.Header>
-                        <Card.Body>
-                            <Form onSubmit={(e) => handleSubmit(e)} noValidate validated={validated} className="row p-2">
-                                <Form.Group className="col">
-                                    <Form.Label>วัน/เดือน/ปี เริ่มต้น </Form.Label>
-                                    <Form.Control type="text" placeholder="วัน/เดือน/ปี เริ่มต้น " />
-                                </Form.Group>
-                                <Form.Group className="col">
-                                    <Form.Label>วัน/เดือน/ปี สิ้นสุด</Form.Label>
-                                    <Form.Control type="text" placeholder="วัน/เดือน/ปี สิ้นสุด" />
-                                </Form.Group>
+  const handleFilterSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    loadCases();
+  };
 
-                                <Form.Group className="col d-flex align-items-end">
-                                    <Button variant="primary" type="submit">
-                                        ค้นหา
-                                    </Button>
-                                </Form.Group>
-                            </Form>
-                        </Card.Body>
-                    </Card>
-                </Row>
-                <Row className="pb-3">
-                    <Card className="card-stats card-dashboard shadow mb-4 mb-xl-0 p-0">
-                        <Card.Body>
-                            {
-                                helpData ? <Bar options={options} data={helpData} /> : null
-                            }
-                            {/* <Bar options={options} data={data} /> */}
-                        </Card.Body>
-                    </Card>
-                </Row>
-                {/* <Row>
-                    <Card className="card-stats card-dashboard shadow mb-4 mb-xl-0 p-0">
-                        <Card.Header>
-                            <p className="m-0">รายการแบบสอบถาม</p>
-                        </Card.Header>
-                        <Card.Body>
-                            <Table striped bordered hover>
-                                <thead>
-                                    <tr>
-                                        <th className="px-2">ลำดับ</th>
-                                        <th className="px-2">ชื่อ-สกุล ของผู้ดูแลผู้มีภาวะพึ่งพิง</th>
-                                        <th className="px-2">ชื่อ-สกุล ของผู้มีภาวะพึ่งพิง</th>
-                                        <th className="px-2">วันที่ขอความช่วยเหลือ</th>
-                                        <th className="px-2">วันที่ช่วยเหลือ</th>
-                                        <th className="px-2">แบบสอบถาม</th>
-                                        <th className="px-2">สถานะ</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    <tr>
-                                        <td className="px-2">{1}</td>
-                                        <td className="px-2">{'ตริณภร พิพัฒนกุล'}</td>
-                                        <td className="px-2">{'กีรติ โพธิ์สำราญ'}</td>
-                                        <td className="px-2">{'2024-01-01'}</td>
-                                        <td className="px-2">{''}</td>
-                                        <td className="px-2">{''}</td>
-                                        <td className="px-2">{'รอการช่วยเหลือ'}</td>
-                                    </tr>
-                                    <tr>
-                                        <td className="px-2">{2}</td>
-                                        <td className="px-2">{'ธฤติพันธ์ กระจ่างวงศ์'}</td>
-                                        <td className="px-2">{'นิชาภรณ์ สันติสุข'}</td>
-                                        <td className="px-2">{'2024-01-01'}</td>
-                                        <td className="px-2">{''}</td>
-                                        <td className="px-2">{''}</td>
-                                        <td className="px-2">{'รอการช่วยเหลือ'}</td>
-                                    </tr>
-                                    <tr>
-                                        <td className="px-2">{3}</td>
-                                        <td className="px-2">{'ภาวิดา หงษ์พัตรา'}</td>
-                                        <td className="px-2">{'ธนเสฏฐ์ เกียรติบวรสกุล'}</td>
-                                        <td className="px-2">{'2024-01-01'}</td>
-                                        <td className="px-2">{'2024-02-01'}</td>
-                                        <td className="px-2">
-                                            <Button variant="link" className="p-0 btn-edit" onClick={() => setShowQuestionnaire({ isShow: true, title: 'กีรติ โพธิ์สำราญ', body: '' })}>
-                                                <i className="fa-solid fa-file"></i>
-                                            </Button>
-                                        </td>
-                                        <td className="px-2"><span className="alert-success">{'ช่วยเหลือแล้ว'}</span></td>
-                                    </tr>
-                                </tbody>
-                            </Table>
-                        </Card.Body>
-                    </Card>
-                </Row> */}
+  const chartData = {
+    labels: monthlyStats.map((m) => m.monthLabel),
+    datasets: [
+      {
+        label: 'คำขอความช่วยเหลือ (SOS)',
+        data: monthlyStats.map((m) => m.helpRequests),
+        backgroundColor: 'rgba(225, 29, 72, 0.72)',
+        borderRadius: 4,
+      },
+      {
+        label: 'เหตุหกล้ม (Fall)',
+        data: monthlyStats.map((m) => m.fallEvents),
+        backgroundColor: 'rgba(234, 88, 12, 0.72)',
+        borderRadius: 4,
+      },
+      {
+        label: 'ช่วยเหลือสำเร็จ / ปิดเคส',
+        data: monthlyStats.map((m) => m.helpResolved),
+        backgroundColor: 'rgba(15, 118, 110, 0.78)',
+        borderRadius: 4,
+      },
+    ],
+  };
 
-                <Modal show={show.isShow} onHide={() => handleClose()} size="lg">
-                    <Modal.Header closeButton>
-                        <Modal.Title>{show.title}</Modal.Title>
-                    </Modal.Header>
-                    <Modal.Body>
-                        <Table striped bordered hover>
-                            <tbody>
-                                <tr>
-                                    <td className="px-2">{'ชื่อ-สกุล ของผู้ดูแลผู้มีภาวะพึ่งพิง'}</td>
-                                    <td className="px-2">{'ตริณภร พิพัฒนกุล'}</td>
-                                </tr>
-                                <tr>
-                                    <td className="px-2">{'ชื่อ-สกุล ของผู้มีภาวะพึ่งพิง'}</td>
-                                    <td className="px-2">{'นิชาภรณ์ สันติสุข'}</td>
-                                </tr>
-                                <tr>
-                                    <td className="px-2">{'วันที่ขอ'}</td>
-                                    <td className="px-2">{'2024-01-01'}</td>
-                                </tr>
-                                <tr>
-                                    <td className="px-2">{'วันที่สินสุด'}</td>
-                                    <td className="px-2">{'2024-12-31'}</td>
-                                </tr>
-                                <tr>
-                                    <td className="px-2">{'สถานะ'}</td>
-                                    <td className="px-2">{'อนุมัติ'}</td>
-                                </tr>
-                                <tr>
-                                    <td className="px-2">{'ผู้อนุมัติ'}</td>
-                                    <td className="px-2">{'นริศ ตรีทรัพย์'}</td>
-                                </tr>
-                                <tr>
-                                    <td className="px-2">{'ผู้อนุมัติวันที่'}</td>
-                                    <td className="px-2">{'2024-01-02'}</td>
-                                </tr>
-                                <tr>
-                                    <td className="px-2">{'ID เครื่อง'}</td>
-                                    <td className="px-2">{'AASO00019238'}</td>
-                                </tr>
-                                <tr>
-                                    <td className="px-2">{'วันที่คืน'}</td>
-                                    <td className="px-2">{'2024-01-02'}</td>
-                                </tr>
-                                <tr>
-                                    <td className="px-2">{'ผู้รับคืน'}</td>
-                                    <td className="px-2">{'นริศ ตรีทรัพย์'}</td>
-                                </tr>
-                            </tbody>
-                        </Table>
-                        <Form.Group >
-                            <Form.Label>เลือกสถานะ</Form.Label>
-                            <Form.Select
-                                name={'status'}
-                                required
-                            >
-                                <option value={''}>{'เลือกสถานะ'}</option>
-                                <option value={''}>{'อนุมัติ'}</option>
-                                <option value={''}>{'ไม่อนุมัติ'}</option>
-                            </Form.Select>
+  return (
+    <LayoutPage>
+      <Head>
+        <title>รายการขอความช่วยเหลือเพิ่มเติม | AFE Plus V3</title>
+      </Head>
 
-                        </Form.Group>
-                    </Modal.Body>
-                    <Modal.Footer>
-                        <Button variant="secondary" onClick={() => handleClose()}>
-                            ปิด
-                        </Button>
-                        <Button variant="primary" onClick={() => handleClose()}>
-                            บันทึก
-                        </Button>
-                    </Modal.Footer>
-                </Modal>
+      <div className="space-y-5">
+        {feedback && (
+          <div
+            className={`px-4 py-3 rounded-md border text-sm flex items-center justify-between gap-2 ${
+              feedback.type === 'success'
+                ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                : 'bg-red-50 border-red-200 text-red-800'
+            }`}
+          >
+            <span>{feedback.text}</span>
+            <button
+              type="button"
+              onClick={() => setFeedback(null)}
+              className="text-xs font-semibold underline cursor-pointer bg-transparent border-0"
+            >
+              ปิด
+            </button>
+          </div>
+        )}
 
-                <Modal show={showQuestionnaire.isShow} onHide={() => handleClose()} size="lg">
-                    <Modal.Header closeButton>
-                        <Modal.Title>{'แบบสอบถามการดูแลผู้มีภาวะพึ่งพิง'}</Modal.Title>
-                    </Modal.Header>
-                    <Modal.Body>
-                        <h5>ตอนที่ 1 ข้อมูลทั่วไปของผู้มีภาวะพึ่งพิง</h5>
-                        <Table striped bordered hover>
-                            <tbody>
-                                <tr>
-                                    <td className="px-2">{'1.เพศ'}</td>
-                                    <td className="px-2">{'หญิง'}</td>
-                                </tr>
-                                <tr>
-                                    <td className="px-2">{'2.อายุ'}</td>
-                                    <td className="px-2">{'70'}</td>
-                                </tr>
-                                <tr>
-                                    <td className="px-2">{'3.สถานภาพสมรส'}</td>
-                                    <td className="px-2">{'สมรส'}</td>
-                                </tr>
-                                <tr>
-                                    <td className="px-2">{'4.ลักษณะของครอบครัว'}</td>
-                                    <td className="px-2">{'ครอบครัวเดี่ยว'}</td>
-                                </tr>
-                                <tr>
-                                    <td className="px-2">{'5.ระดับการศึกษา'}</td>
-                                    <td className="px-2">{'มัธยมศึกษา'}</td>
-                                </tr>
-                                <tr>
-                                    <td className="px-2">{'6.รายได้'}</td>
-                                    <td className="px-2">{'ตนเอง'}</td>
-                                </tr>
-                                <tr>
-                                    <td className="px-2">{'7.ท่านมีรายได้เพียงพอต่อค่าใช้จ่ายหรือไม่'}</td>
-                                    <td className="px-2">{'ใช้จ่ายเพียงพอไม่มีหนี้สิน'}</td>
-                                </tr>
-                                <tr>
-                                    <td className="px-2">{'8.ท่านมีโรคประจําตัว'}</td>
-                                    <td className="px-2">{'ไม่มี'}</td>
-                                </tr>
-                                <tr>
-                                    <td className="px-2">{'9.รับประทานยา'}</td>
-                                    <td className="px-2">{'ไม่จําเป็นต้องรับประทานยา'}</td>
-                                </tr>
-                                <tr>
-                                    <td className="px-2">{'10.การเข้าถึงระบบบริการสุขภาพ'}</td>
-                                    <td className="px-2">{'สะดวกในการเข้าถึง'}</td>
-                                </tr>
-                                <tr>
-                                    <td className="px-2">{'11.การมีผู้ดูแลผู้มีภาวะพึ่งพิง'}</td>
-                                    <td className="px-2">{'มีผู้ดูแล'}</td>
-                                </tr>
-                                <tr>
-                                    <td className="px-2">{'12.การเข้าร่วมกิจกรรม'}</td>
-                                    <td className="px-2">{'เป็นสมาชิกชมรมผู้มีภาวะพึ่งพิง และเข้าร่วมกิจกรรมไม่  สม่ำเสมอ (น้อยกว่า 8 ครั้งต่อปี)'}</td>
-                                </tr>
-                            </tbody>
-                        </Table>
-                        <h5>ตอนที่ 2 ความสามารถในการประกอบกิจวัตรประจำวัน</h5>
-                        <Table striped bordered hover>
-                            <tbody>
-                                <tr>
-                                    <td className="px-2">{'1.รับประทานอาหารเมื่อเตรียมสํารับไว้ให้เรียบร้อยต่อหน้า '}</td>
-                                    <td className="px-2">{'1 คะแนน ตักอาหารเองได้ แต่ต้องมีคนช่วย เช่น ช่วยใช้ช้อนตักเตรียมไว้'}</td>
-                                </tr>
-                                <tr>
-                                    <td className="px-2">{'2.การล้างหน้า หวีผม แปรงฟัน โกนหนวดในระยะเวลา 24–48 ชั่วโมงที่ผ่านมา'}</td>
-                                    <td className="px-2">{'1 คะแนน ทําได้เอง (รวมทั้งที่ทําได้เองถ้าเตรียมอุปกรณ์ไว้ให้)'}</td>
-                                </tr>
-                                <tr>
-                                    <td className="px-2">{'3.ลุกนั่งจากที่นอน หรือจากเตียงไปยังเก้าอี้'}</td>
-                                    <td className="px-2">{'3 คะแนน ทําได้เอง'}</td>
-                                </tr>
-                                <tr>
-                                    <td className="px-2">{'4.การใช้ห้องน้ำ'}</td>
-                                    <td className="px-2">{'2 คะแนน ช่วยเหลือตัวเองได้ดี (ขึ้นนั่งและลงจากโถส้วมเองได้ ทําความสะอาดได้เรียบร้อย หลังจากเสร็จธุระ	ถอดใส่เสื้อผ้าได้เรียบร้อย'}</td>
-                                </tr>
-                                <tr>
-                                    <td className="px-2">{'5.การเคลื่อนที่ภายในห้องหรือบ้าน '}</td>
-                                    <td className="px-2">{'3 คะแนน เดินหรือเคลื่อนที่ได้เอง'}</td>
-                                </tr>
-                                <tr>
-                                    <td className="px-2">{'6.การสวมใส่เสื้อผ้า'}</td>
-                                    <td className="px-2">{'2 คะแนน ช่วยตัวเองได้ดี '}</td>
-                                </tr>
-                                <tr>
-                                    <td className="px-2">{'7.การขึ้นลงบันได 1 ชั้น'}</td>
-                                    <td className="px-2">{'2 คะแนน ขึ้นลงได้เอง (ถ้าต้องใช้เครื่องช่วยเดิน เช่น Walker จะต้องเอาขึ้นลงได้ด้วย)'}</td>
-                                </tr>
-                                <tr>
-                                    <td className="px-2">{'8.การอาบน้ำ'}</td>
-                                    <td className="px-2">{'1 คะแนน อาบน้ำได้เอง'}</td>
-                                </tr>
-                                <tr>
-                                    <td className="px-2">{'9.การกลั้นการถ่ายอุจจาระ ใน 1 สัปดาห์ที่ผ่านมา'}</td>
-                                    <td className="px-2">{'2 คะแนน กลั้นได้เป็นปกติ'}</td>
-                                </tr>
-                                <tr>
-                                    <td className="px-2">{'10.	การกลั้นปัสสาวะในระยะ 1 สัปดาห์ที่ผ่านมา'}</td>
-                                    <td className="px-2">{'2 คะแนน กลั้นได้เป็นปกติ'}</td>
-                                </tr>
-                            </tbody>
-                        </Table>
-                    </Modal.Body>
-                    <Modal.Footer>
-                        <Button variant="secondary" onClick={() => handleClose()}>
-                            ปิด
-                        </Button>
-                    </Modal.Footer>
-                </Modal>
+        {/* Filter Bar */}
+        <section className="bg-white border border-slate-200 rounded-lg p-4 shadow-sm">
+          <form
+            onSubmit={handleFilterSubmit}
+            className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 items-end"
+          >
+            <div>
+              <label className="block text-xs font-semibold text-slate-600 mb-1">
+                วันที่เริ่มต้น
+              </label>
+              <input
+                type="date"
+                value={startDate}
+                onChange={(e) => setStartDate(e.target.value)}
+                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md bg-white text-slate-800"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-600 mb-1">
+                วันที่สิ้นสุด
+              </label>
+              <input
+                type="date"
+                value={endDate}
+                onChange={(e) => setEndDate(e.target.value)}
+                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md bg-white text-slate-800"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-600 mb-1">
+                สถานะเคส
+              </label>
+              <select
+                value={statusFilter}
+                onChange={(e) => setStatusFilter(e.target.value)}
+                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md bg-white text-slate-800"
+              >
+                <option value="all">ทุกสถานะ</option>
+                <option value="pending">รอรับเรื่อง</option>
+                <option value="in_progress">กำลังดำเนินการ</option>
+                <option value="closed">ปิดเคสแล้ว</option>
+              </select>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="submit"
+                className="flex-1 inline-flex items-center justify-center gap-1.5 px-4 py-2 text-sm font-semibold rounded-md bg-[#0f766e] hover:bg-[#0d655e] text-white cursor-pointer border-0"
+              >
+                <Search className="w-4 h-4" />
+                <span>ค้นหา</span>
+              </button>
+              <button
+                type="button"
+                onClick={loadCases}
+                disabled={loading}
+                className="inline-flex items-center justify-center gap-1 px-3 py-2 text-sm font-medium rounded-md border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 cursor-pointer"
+              >
+                <RefreshCw
+                  className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`}
+                />
+              </button>
+            </div>
+          </form>
+        </section>
 
-            </Container>
-        </LayoutPage>
-    )
-}
+        {/* Chart */}
+        <section className="bg-white border border-slate-200 rounded-lg p-4 shadow-sm">
+          <h2 className="text-base font-bold text-slate-800 mb-3 m-0">
+            สถิติการขอความช่วยเหลือและเหตุหกล้มรายเดือน (ข้อมูลจริงจากฐานข้อมูล)
+          </h2>
+          <div className="h-[260px]">
+            <Bar
+              options={{
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                  legend: { position: 'top' },
+                },
+                scales: {
+                  y: { beginAtZero: true, ticks: { precision: 0 } },
+                },
+              }}
+              data={chartData}
+            />
+          </div>
+        </section>
 
-export default AdditionalHelp
-//dvv
+        {/* Cases Table */}
+        <section className="bg-white border border-slate-200 rounded-lg shadow-sm overflow-hidden">
+          <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between gap-2">
+            <div>
+              <h2 className="text-base font-bold text-slate-800 m-0 flex items-center gap-2">
+                <AlertTriangle className="w-4 h-4 text-rose-600" />
+                <span>รายการขอความช่วยเหลือ &amp; เหตุหกล้ม ({cases.length} รายการ)</span>
+              </h2>
+              <p className="text-xs text-slate-500 m-0 mt-0.5">
+                เจ้าหน้าที่สามารถกดรับเรื่องหรือปิดเคสได้โดยตรงจากตารางนี้
+              </p>
+            </div>
+          </div>
+
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm text-left">
+              <thead className="bg-slate-50 text-slate-600 text-xs uppercase border-b border-slate-200">
+                <tr>
+                  <th className="px-4 py-3 font-semibold">รหัสเคส</th>
+                  <th className="px-4 py-3 font-semibold">วัน-เวลาแจ้ง</th>
+                  <th className="px-4 py-3 font-semibold">ผู้มีภาวะพึ่งพิง / ผู้ดูแล</th>
+                  <th className="px-4 py-3 font-semibold">ประเภทและรายละเอียด</th>
+                  <th className="px-4 py-3 font-semibold">สถานะ</th>
+                  <th className="px-4 py-3 font-semibold">ผู้รับเรื่อง</th>
+                  <th className="px-4 py-3 font-semibold text-right">การจัดการ</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-200">
+                {cases.length === 0 ? (
+                  <tr>
+                    <td colSpan={7} className="px-4 py-8 text-center text-slate-500">
+                      {loading
+                        ? 'กำลังโหลดข้อมูล...'
+                        : 'ไม่พบรายการขอความช่วยเหลือในช่วงเวลาที่เลือก'}
+                    </td>
+                  </tr>
+                ) : (
+                  cases.map((item) => {
+                    const isBusy = busyCaseId === item.id;
+                    return (
+                      <tr key={item.id} className="hover:bg-slate-50/80">
+                        <td className="px-4 py-3 font-semibold text-slate-800 whitespace-nowrap">
+                          {item.caseCode}
+                        </td>
+                        <td className="px-4 py-3 text-slate-600 whitespace-nowrap">
+                          {item.reportedAt}
+                        </td>
+                        <td className="px-4 py-3">
+                          <div className="font-semibold text-slate-800">
+                            {item.personName}
+                          </div>
+                          <div className="text-xs text-slate-500">
+                            {item.village}
+                          </div>
+                          {item.caregiverName && (
+                            <div className="text-xs text-slate-500 mt-0.5 flex items-center gap-1.5">
+                              <span>ผู้ดูแล: {item.caregiverName}</span>
+                              {item.caregiverPhone && (
+                                <a
+                                  href={`tel:${item.caregiverPhone}`}
+                                  className="inline-flex items-center gap-0.5 text-[#0f766e] hover:underline no-underline font-medium"
+                                >
+                                  <Phone className="w-3 h-3" />
+                                  {item.caregiverPhone}
+                                </a>
+                              )}
+                            </div>
+                          )}
+                        </td>
+                        <td className="px-4 py-3">
+                          <span className="inline-block px-2 py-0.5 text-xs font-semibold rounded-full bg-slate-100 text-slate-700 border border-slate-200 mb-1">
+                            {CASE_TYPE_LABELS[item.caseType]}
+                          </span>
+                          <div className="text-xs text-slate-600">
+                            {item.detailText}
+                          </div>
+                        </td>
+                        <td className="px-4 py-3 whitespace-nowrap">
+                          <span
+                            className={`inline-block px-2.5 py-0.5 text-xs font-medium rounded-full border ${
+                              item.status === 'pending'
+                                ? 'bg-red-50 text-red-700 border-red-200'
+                                : item.status === 'in_progress'
+                                ? 'bg-amber-50 text-amber-800 border-amber-200'
+                                : 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                            }`}
+                          >
+                            {CASE_STATUS_LABELS[item.status]}
+                          </span>
+                        </td>
+                        <td className="px-4 py-3 text-slate-600">
+                          {item.responderName ?? (
+                            <span className="text-slate-400 italic">
+                              รอเจ้าหน้าที่รับเรื่อง
+                            </span>
+                          )}
+                        </td>
+                        <td className="px-4 py-3 text-right whitespace-nowrap">
+                          <div className="inline-flex items-center gap-1.5">
+                            {item.canManage && item.status === 'pending' && (
+                              <button
+                                type="button"
+                                disabled={isBusy}
+                                onClick={() => handleAction(item, 'receive')}
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium rounded-md bg-amber-600 hover:bg-amber-700 text-white cursor-pointer disabled:opacity-50 border-0"
+                              >
+                                <UserCheck className="w-3.5 h-3.5" />
+                                <span>รับเคส</span>
+                              </button>
+                            )}
+                            {item.canManage && item.status !== 'closed' && (
+                              <button
+                                type="button"
+                                disabled={isBusy}
+                                onClick={() => handleAction(item, 'close')}
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium rounded-md bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer disabled:opacity-50 border-0"
+                              >
+                                <CheckCircle2 className="w-3.5 h-3.5" />
+                                <span>ปิดเคส</span>
+                              </button>
+                            )}
+                            {item.latitude !== null && item.longitude !== null && (
+                              <a
+                                href={`https://www.google.com/maps/dir/?api=1&destination=${item.latitude},${item.longitude}`}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium rounded-md border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 no-underline"
+                              >
+                                <ExternalLink className="w-3.5 h-3.5" />
+                                <span>Google Maps</span>
+                              </a>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+    </LayoutPage>
+  );
+};
+
+export default AdditionalHelp;

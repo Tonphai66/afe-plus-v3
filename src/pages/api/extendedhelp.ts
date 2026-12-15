@@ -79,7 +79,7 @@ export default async function handle(req: NextApiRequest, res: NextApiResponse) 
             return res.status(400).json({ message: 'error', data: error })
         }
 
-    }if(req.method === 'PUT'){
+    } else if (req.method === 'PUT') {
         try {
             if (req.body) {
                 const body = req.body
@@ -127,8 +127,8 @@ export default async function handle(req: NextApiRequest, res: NextApiResponse) 
         }
 
     } else {
-        res.setHeader('Allow', ['POST','GET'])
-        res.status(400).json({ message: `วิธี ${req.method} ไม่อนุญาต` })
+        res.setHeader('Allow', ['POST', 'GET', 'PUT'])
+        return res.status(405).json({ message: `วิธี ${req.method} ไม่อนุญาต` })
     }
 
 }
