@@ -8,6 +8,7 @@
  */
 import type { NextApiRequest, NextApiResponse } from 'next';
 import { withRls } from '@/lib/withRls'
+import { markWatchLocationRequested } from '@/lib/watchLocationRequest'
 export default withRls(
     req => Number(req.query.users_id),
     async function handler(req: NextApiRequest, res: NextApiResponse, prisma): Promise<void> {
@@ -47,6 +48,8 @@ export default withRls(
   }
 
   try {
+    void markWatchLocationRequested(usersId, takecareId);
+
     // Same table, same filter, same ordering as getLocation.ts — this adapter
     // reads the identical "latest row" AFE already considers authoritative.
     const latestLocation = await prisma.location.findFirst({

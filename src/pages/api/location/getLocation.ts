@@ -3,6 +3,7 @@ import { NextApiRequest, NextApiResponse } from 'next'
 import { NextResponse } from 'next/server'
 import axios from "axios";
 import { withRlsAuth } from '@/lib/withRlsAuth'
+import { markWatchLocationRequested } from '@/lib/watchLocationRequest'
 import _ from "lodash";
 
 export default withRlsAuth(
@@ -14,6 +15,8 @@ export default withRlsAuth(
             if (!users_id || !takecare_id || isNaN(Number(users_id)) || isNaN(Number(takecare_id))) {
                 return res.status(400).json({ message: 'error', data: 'พารามิเตอร์ไม่ถูกต้อง' });
             }
+
+            void markWatchLocationRequested(Number(users_id), Number(takecare_id));
 
             // ดึงตำแหน่งล่าสุด
             const latestLocation = await prisma.location.findFirst({
