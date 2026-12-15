@@ -341,8 +341,17 @@ const Location = () => {
 
         if (dataUser.userData) fetchLocation();
 
+        // ดึงซ้ำรอบแรกเร็วขึ้น (~10 วิ) ใน State 1 หลังเปิดหน้า เพื่อรับพิกัดล่าสุดที่นาฬิกาเพิ่งอัปโหลด
+        const initialRefreshTimer =
+            dataUser.userData && pollIntervalMs > 10000
+                ? setTimeout(fetchLocation, 10000)
+                : null;
+
         const interval = setInterval(fetchLocation, pollIntervalMs);
-        return () => clearInterval(interval);
+        return () => {
+            if (initialRefreshTimer) clearTimeout(initialRefreshTimer);
+            clearInterval(interval);
+        };
     }, [dataUser?.userData?.users_id, dataUser?.takecareData?.takecare_id, dataUser?.isLogin, pollIntervalMs]);
 
     // 5. Auth & Initial Data Load — legacy, still runs in the background
