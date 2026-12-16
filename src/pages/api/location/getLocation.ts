@@ -16,7 +16,7 @@ export default withRlsAuth(
                 return res.status(400).json({ message: 'error', data: 'พารามิเตอร์ไม่ถูกต้อง' });
             }
 
-            void markWatchLocationRequested(Number(users_id), Number(takecare_id));
+            await markWatchLocationRequested(Number(users_id), Number(takecare_id));
 
             // ดึงตำแหน่งล่าสุด
             const latestLocation = await prisma.location.findFirst({
@@ -33,6 +33,7 @@ export default withRlsAuth(
                 return res.status(404).json({ message: 'error', data: 'ไม่พบตำแหน่งล่าสุด' });
             }
 
+            res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
             return res.status(200).json({
                 message: 'success',
                 data: latestLocation,

@@ -48,7 +48,7 @@ export default withRls(
   }
 
   try {
-    void markWatchLocationRequested(usersId, takecareId);
+    await markWatchLocationRequested(usersId, takecareId);
 
     // Same table, same filter, same ordering as getLocation.ts — this adapter
     // reads the identical "latest row" AFE already considers authoritative.
@@ -88,6 +88,7 @@ export default withRls(
       latestLocation.locat_noti_time ?? latestLocation.locat_timestamp ?? null;
     const sourceTimestamp = sourceDate ? sourceDate.toISOString() : null;
 
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
     res.status(200).json({
       ok: true,
       data: {

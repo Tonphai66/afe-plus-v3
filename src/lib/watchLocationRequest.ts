@@ -57,6 +57,7 @@ function getIoredisClient(): import('ioredis').default | null {
   if (!globalHolder.__watchLocReqIoredis) {
     const Redis = require('ioredis') as typeof import('ioredis').default;
     const client = new Redis(redisUrl, {
+      family: 0,
       lazyConnect: true,
       maxRetriesPerRequest: 1,
       enableReadyCheck: false,

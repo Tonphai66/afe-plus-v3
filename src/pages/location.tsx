@@ -193,7 +193,11 @@ const Location = () => {
 
     const onGetSafezone = async (idSafezone: string, takecareData: any, userData: any) => {
         try {
-            const resSafezone = await axios.get(`/api/setting/getSafezone?takecare_id=${takecareData.takecare_id}&users_id=${userData.users_id}&id=${idSafezone}`);
+            const safezoneIdParam =
+                idSafezone && idSafezone !== 'undefined' && !Number.isNaN(Number(idSafezone))
+                    ? `&id=${idSafezone}`
+                    : '';
+            const resSafezone = await axios.get(`/api/setting/getSafezone?takecare_id=${takecareData.takecare_id}&users_id=${userData.users_id}${safezoneIdParam}`);
             if (resSafezone.data?.data) {
                 const data = resSafezone.data?.data;
                 setSafezonePos({
@@ -354,18 +358,18 @@ const Location = () => {
         };
     }, [dataUser?.userData?.users_id, dataUser?.takecareData?.takecare_id, dataUser?.isLogin, pollIntervalMs]);
 
-    // 5. Auth & Initial Data Load — legacy, still runs in the background
+    // 5. Auth & Initial Data Load (independent of Google Maps script load)
     useEffect(() => {
         if (!router.isReady) return;
 
         const auToken = router.query.auToken;
-        if (auToken && isLoaded) {
+        if (auToken) {
             onGetUserData(auToken as string);
-        } else if (isLoaded && !auToken) {
+        } else {
             setLoading(false);
             setAlert({ show: true, message: "ไม่พบข้อมูลการเข้าสู่ระบบ (auToken Missing)" });
         }
-    }, [router.query.auToken, isLoaded, router.isReady, onGetUserData]);
+    }, [router.query.auToken, router.isReady, onGetUserData]);
 
     const handleEmergencyNav = () => {
         if (
@@ -445,7 +449,7 @@ const Location = () => {
     const [nowMs, setNowMs] = useState(() => Date.now());
 
     const [isSatellite, setIsSatellite] = useState(false);
-    const [isCameraCentered, setIsCameraCentered] = useState(true);
+    const [isCameraCentered, setIsCameraCentered] = useState(false);
     const [isMenuExpanded, setIsMenuExpanded] = useState(false);
     const [mapHeading, setMapHeading] = useState(0);
 
@@ -507,24 +511,25 @@ const Location = () => {
         return () => window.clearInterval(timer);
     }, []);
 
-    // 💡 Map Camera Controller (fitBounds ครั้งแรก ให้โชว์ 2 หมุด)
+    // 💡 Map Camera Controller (fitBounds ครั้งแรก ให้โชว์ 2 หมุด หรือโฟกัสผู้ป่วยถ้าไม่มี GPS ผู้ดูแล)
     useEffect(() => {
         if (!mapRef.current || !patientLocation) return;
         const map = mapRef.current;
 
-        // 1. ถ้ามีครบทั้งพิกัดเราและพิกัดคนไข้ และยังไม่เคยจัดหน้าจอ (เปิดแอปครั้งแรก)
-        if (userLocation && !isInitialFitDone) {
-            map.fitBounds(
-                [
-                    [Math.min(userLocation.lng, patientLocation.lng), Math.min(userLocation.lat, patientLocation.lat)],
-                    [Math.max(userLocation.lng, patientLocation.lng), Math.max(userLocation.lat, patientLocation.lat)],
-                ],
-                { padding: { top: 100, bottom: 400, left: 50, right: 50 }, duration: 1000 }
-            );
+        if (!isInitialFitDone) {
+            if (userLocation) {
+                map.fitBounds(
+                    [
+                        [Math.min(userLocation.lng, patientLocation.lng), Math.min(userLocation.lat, patientLocation.lat)],
+                        [Math.max(userLocation.lng, patientLocation.lng), Math.max(userLocation.lat, patientLocation.lat)],
+                    ],
+                    { padding: { top: 100, bottom: 400, left: 50, right: 50 }, duration: 1000 }
+                );
+            } else {
+                map.flyTo({ center: [patientLocation.lng, patientLocation.lat], zoom: 16, duration: 800 });
+            }
             setIsInitialFitDone(true);
-        }
-        // 2. ถ้ากดปุ่ม "ปรับจุดกลาง" หลังจากนั้น ให้กล้องแพนไปหาตัวเราแบบนุ่มนวล
-        else if (isCameraCentered && isInitialFitDone && userLocation) {
+        } else if (isCameraCentered && userLocation) {
             map.flyTo({ center: [userLocation.lng, userLocation.lat], duration: 800 });
         }
     }, [patientLocation, userLocation, isCameraCentered, isInitialFitDone]);
